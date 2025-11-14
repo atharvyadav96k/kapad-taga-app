@@ -8,9 +8,11 @@ export default function Index() {
   useEffect(() => {
     const checkUserLoginStatus = async () => {
       try {
+
         const res = await apiFetch<{ isAuthenticated?: boolean }>('/api/auth/check-auth', {
           method: 'GET',
         });
+        console.log(res.data)
         if (res.ok && res.data?.isAuthenticated) {
           console.log('✅ User is authenticated');
           router.replace("/dashboard/page");

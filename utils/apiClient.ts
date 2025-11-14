@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BASE_URL = 'http://10.249.125.8:3000';
+const BASE_URL = 'http://192.168.1.43:3000';
 
 // 🔹 Save token
 export const saveToken = async (token: string): Promise<void> => {
