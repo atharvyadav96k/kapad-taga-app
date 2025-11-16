@@ -1,19 +1,18 @@
 import HeaderComponent from '@/components/HeaderComponent';
-import { apiFetch } from '@/utils/apiClient';
-import { getData, saveData } from '@/utils/storage';
+import { loadAndSyncBills } from "@/utils/loadDataAndSave";
+import { getData } from '@/utils/storage';
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router } from "expo-router";
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 
 export default function ChalanList() {
@@ -33,36 +32,37 @@ export default function ChalanList() {
   useEffect(() => {
     const getChalanList = async () => {
       try {
+        await loadAndSyncBills();
         const existingBills = (await getData("bills")) || [];
         const lastUpdated = await getData("billLastUpdate");
 
+        // setBills(existingBills);
+        // setFiltered(existingBills);
+
+        // const url =
+        //   "/api/bills" +
+        //   (lastUpdated ? `?updatedAfter=${encodeURIComponent(lastUpdated)}` : "");
+
+        // const res = await apiFetch(url, { method: "GET" });
+        // if (!res.ok) return Alert.alert("Failed to fetch bills");
+
+        // const newBills = res.data?.bills || [];
+        // const updatedAt = res.data?.lastUpdate || lastUpdated;
+
+        // // Merge: new bills replace old ones
+        // const allBills = [
+        //   ...newBills,
+        //   ...existingBills.filter(
+        //     (oldBill: any) =>
+        //       !newBills.some((newBill: any) => newBill._id === oldBill._id)
+        //   ),
+        // ];
+
+        // await saveData("bills", allBills);
+        // await saveData("billLastUpdate", updatedAt);
+
         setBills(existingBills);
         setFiltered(existingBills);
-
-        const url =
-          "/api/bills" +
-          (lastUpdated ? `?updatedAfter=${encodeURIComponent(lastUpdated)}` : "");
-
-        const res = await apiFetch(url, { method: "GET" });
-        if (!res.ok) return Alert.alert("Failed to fetch bills");
-
-        const newBills = res.data?.bills || [];
-        const updatedAt = res.data?.lastUpdate || lastUpdated;
-
-        // Merge: new bills replace old ones
-        const allBills = [
-          ...newBills,
-          ...existingBills.filter(
-            (oldBill: any) =>
-              !newBills.some((newBill: any) => newBill._id === oldBill._id)
-          ),
-        ];
-
-        await saveData("bills", allBills);
-        await saveData("billLastUpdate", updatedAt);
-
-        setBills(allBills);
-        setFiltered(allBills);
       } catch (err) {
         console.error("Error fetching bills:", err);
       }

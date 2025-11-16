@@ -134,14 +134,6 @@ export default function HomePage() {
           </View>
           <Text style={styles.optionText}>Party Master</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => router.push("/dashboard/12345")}
-          style={styles.optionBox}>
-          <View style={styles.iconBox}>
-            <Ionicons name="pulse-outline" size={30} color="#fff" />
-          </View>
-          <Text style={styles.optionText}>Activity</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Recent Activity Section */}

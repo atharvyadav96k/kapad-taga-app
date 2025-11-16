@@ -2,19 +2,24 @@ import HeaderComponent from "@/components/HeaderComponent";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
-    Alert,
-    FlatList,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  FlatList,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
+import { apiFetch } from "@/utils/apiClient";
+import { loadAndSyncInverntory } from "@/utils/loadDataAndSave";
+import { getData } from "@/utils/storage";
+import { useLocalSearchParams } from "expo-router";
+
 interface Product {
-  id: string;
+  _id: string;
   name: string;
 }
 
@@ -25,6 +30,8 @@ interface Taga {
 }
 
 export default function AddProduct() {
+  const { billId } = useLocalSearchParams();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
@@ -36,18 +43,32 @@ export default function AddProduct() {
   const [remark, setRemark] = useState("");
   const [tagas, setTagas] = useState<Taga[]>([]);
 
+  // -------------------------------------------------------------
+  // 🚀 FETCH PRODUCTS FROM LOCAL STORAGE
+  // -------------------------------------------------------------
+  const loadProducts = async () => {
+    const res = await getData("products");
+    if (!res) {
+      Alert.alert("Error", "No product data found in storage");
+      return;
+    }
+    setProducts(res);
+    setFilteredProducts(res);
+  };
+
   useEffect(() => {
-    const dummyProducts = [
-      { id: "1", name: "Cotton Fabric" },
-      { id: "2", name: "Polyester Yarn" },
-      { id: "3", name: "Silk Thread" },
-      { id: "4", name: "Denim Material" },
-      { id: "5", name: "Linen Roll" },
-    ];
-    setProducts(dummyProducts);
-    setFilteredProducts(dummyProducts);
+    loadProducts();
   }, []);
 
+  // -------------------------------------------------------------
+  // 🔄 REFRESH BUTTON FUNCTION (You will add your logic)
+  // -------------------------------------------------------------
+  const refreshProducts = async () => {
+    await loadAndSyncInverntory();
+    await loadProducts();
+  };
+
+  // 🔍 Search filter
   useEffect(() => {
     setFilteredProducts(
       products.filter((p) =>
@@ -56,46 +77,87 @@ export default function AddProduct() {
     );
   }, [search, products]);
 
+  // -------------------------------------------------------------
+  // ➕ Add taga
+  // -------------------------------------------------------------
   const addTag = () => {
     if (!size || !tagaCount) {
-      Alert.alert("Error", "Please enter size and taga count");
+      Alert.alert("Error", "Enter size & count");
       return;
     }
+
     setTagas([
       ...tagas,
       { size: parseFloat(size), tagaCount: parseInt(tagaCount), remark },
     ]);
+
     setSize("");
     setTagaCount("");
     setRemark("");
   };
 
   const removeTag = (index: number) => {
-    const updated = [...tagas];
-    updated.splice(index, 1);
-    setTagas(updated);
+    const temp = [...tagas];
+    temp.splice(index, 1);
+    setTagas(temp);
   };
 
-  const handleSubmit = () => {
-    if (!selectedProduct || tagas.length === 0) {
-      Alert.alert("Error", "Select a product and add at least one tag");
-      return;
+  // -------------------------------------------------------------
+  // 💾 Submit
+  // -------------------------------------------------------------
+  const handleSubmit = async () => {
+    if (!selectedProduct)
+      return Alert.alert("Error", "Select a product");
+
+    if (tagas.length === 0)
+      return Alert.alert("Error", "Add at least one tag");
+
+    try {
+      // Loop through each taga and send request one-by-one
+      for (const t of tagas) {
+        const body = {
+          product_name: selectedProduct.name,
+          product_id: selectedProduct._id,
+          sizes: {
+            size: t.size,
+            count: t.tagaCount,
+          },
+          remark: t.remark,
+        };
+
+        const res = await apiFetch(`/api/bills/${billId}/product`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          throw new Error(res.data?.message || "Failed to add a tag");
+        }
+      }
+
+      Alert.alert("Success", "All product sizes added successfully!");
+
+      // Reset after all API requests succeed
+      setSelectedProduct(null);
+      setTagas([]);
+      setSearch("");
+      setSize("");
+      setTagaCount("");
+      setRemark("");
+
+    } catch (error: any) {
+      Alert.alert("Error", error.message || "Something went wrong");
     }
-
-    Alert.alert("Success", "Tags saved successfully!");
-    setSelectedProduct(null);
-    setTagas([]);
-    setSearch("");
   };
+
 
   function HeaderText() {
-    return (
-      <View>
-        <Text style={styles.headerText}>Add Product</Text>
-      </View>
-    );
+    return <Text style={styles.headerText}>Add Product</Text>;
   }
 
+  // -------------------------------------------------------------
+  // UI START
+  // -------------------------------------------------------------
   return (
     <View style={{ flex: 1, backgroundColor: "#f6f6f6" }}>
       <HeaderComponent HeaderTextComponent={<HeaderText />} />
@@ -103,7 +165,14 @@ export default function AddProduct() {
       <ScrollView contentContainerStyle={styles.container}>
         {/* Product Selection */}
         <View style={styles.card}>
-          <Text style={styles.label}>Select Product</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={styles.label}>Select Product</Text>
+
+            {/* 🔄 Refresh Button */}
+            <TouchableOpacity onPress={refreshProducts}>
+              <Ionicons name="refresh" size={22} color="#4F46E5" />
+            </TouchableOpacity>
+          </View>
 
           <TouchableOpacity
             style={styles.input}
@@ -115,7 +184,7 @@ export default function AddProduct() {
           </TouchableOpacity>
         </View>
 
-        {/* Product Selection Modal */}
+        {/* PRODUCT MODAL */}
         <Modal visible={isModalVisible} transparent animationType="slide">
           <View style={styles.modalOverlay}>
             <View style={styles.modalContainer}>
@@ -130,8 +199,7 @@ export default function AddProduct() {
 
               <FlatList
                 data={filteredProducts}
-                keyExtractor={(item) => item.id}
-                style={{ marginBottom: 10 }}
+                keyExtractor={(item) => item._id}
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.productItem}
@@ -156,9 +224,10 @@ export default function AddProduct() {
           </View>
         </Modal>
 
-        {/* Add Tag Section */}
+        {/* Add taga */}
         <View style={styles.card}>
           <Text style={styles.label}>Add Taga Details</Text>
+
           <TextInput
             placeholder="Size"
             keyboardType="numeric"
@@ -167,7 +236,7 @@ export default function AddProduct() {
             style={styles.input}
           />
           <TextInput
-            placeholder="Taga Count"
+            placeholder="Count"
             keyboardType="numeric"
             value={tagaCount}
             onChangeText={setTagaCount}
@@ -177,34 +246,28 @@ export default function AddProduct() {
             placeholder="Remark (optional)"
             value={remark}
             onChangeText={setRemark}
-            style={[styles.input, { height: 70, textAlignVertical: "top" }]}
+            style={[styles.input, { height: 70 }]}
             multiline
           />
+
           <TouchableOpacity style={styles.addBtn} onPress={addTag}>
             <Ionicons name="add-circle-outline" size={20} color="#fff" />
             <Text style={styles.addBtnText}>Add Tag</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Tags Added */}
+        {/* Tag list */}
         {tagas.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.label}>Tags Added</Text>
-            {tagas.map((t, idx) => (
-              <View key={idx} style={styles.tagCard}>
+
+            {tagas.map((t, i) => (
+              <View key={i} style={styles.tagCard}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.tagText}>
-                    Size: {t.size} | Count: {t.tagaCount}
-                  </Text>
-                  <Text
-                    style={styles.remarkText}
-                    numberOfLines={3}
-                    ellipsizeMode="tail"
-                  >
-                    Remark: {t.remark?.trim() || "-"}
-                  </Text>
+                  <Text>Size: {t.size} | Count: {t.tagaCount}</Text>
+                  <Text>Remark: {t.remark || "-"}</Text>
                 </View>
-                <TouchableOpacity onPress={() => removeTag(idx)}>
+                <TouchableOpacity onPress={() => removeTag(i)}>
                   <Ionicons name="trash-outline" size={22} color="red" />
                 </TouchableOpacity>
               </View>
@@ -212,7 +275,6 @@ export default function AddProduct() {
           </View>
         )}
 
-        {/* Submit Button */}
         <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>
           <Ionicons name="send-outline" size={20} color="#fff" />
           <Text style={styles.submitBtnText}>Save Product</Text>
@@ -235,17 +297,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
   },
-  label: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 8,
-  },
+  label: { fontSize: 16, fontWeight: "700", marginBottom: 8 },
   input: {
     borderWidth: 1,
     borderColor: "#ddd",
@@ -256,13 +309,12 @@ const styles = StyleSheet.create({
   },
   productItem: {
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: "#eee",
-    backgroundColor: "#fafafa",
     marginBottom: 8,
   },
-  productText: { fontSize: 15, color: "#333" },
+  productText: { fontSize: 16 },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",
@@ -276,72 +328,38 @@ const styles = StyleSheet.create({
     padding: 20,
     maxHeight: "80%",
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginBottom: 10,
-    textAlign: "center",
-  },
+  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 10 },
   closeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#E74C3C",
-    borderRadius: 10,
+    backgroundColor: "#e74c3c",
     paddingVertical: 10,
+    borderRadius: 10,
+    flexDirection: "row",
+    justifyContent: "center",
     marginTop: 10,
   },
-  closeBtnText: {
-    color: "#fff",
-    fontWeight: "600",
-    marginLeft: 6,
-  },
+  closeBtnText: { color: "#fff", marginLeft: 5 },
   addBtn: {
     backgroundColor: "#4F46E5",
+    paddingVertical: 12,
+    borderRadius: 10,
     flexDirection: "row",
     justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 10,
-    paddingVertical: 12,
-    marginTop: 8,
   },
-  addBtnText: {
-    color: "#fff",
-    fontWeight: "600",
-    marginLeft: 5,
-    fontSize: 15,
-  },
+  addBtnText: { color: "#fff", marginLeft: 8 },
   tagCard: {
+    backgroundColor: "#f4f4ff",
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 8,
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    backgroundColor: "#f5f5ff",
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 8,
-    gap: 10,
-  },
-  tagText: { fontSize: 15, color: "#333", flexWrap: "wrap" },
-  remarkText: {
-    fontSize: 13,
-    color: "#666",
-    marginTop: 2,
-    flexShrink: 1,
-    flexWrap: "wrap",
   },
   submitBtn: {
+    backgroundColor: "green",
+    paddingVertical: 14,
+    borderRadius: 12,
     flexDirection: "row",
     justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#1E8449",
-    borderRadius: 12,
-    paddingVertical: 14,
-    marginTop: 10,
   },
-  submitBtnText: {
-    color: "#fff",
-    fontWeight: "700",
-    fontSize: 16,
-    marginLeft: 5,
-  },
+  submitBtnText: { color: "#fff", fontWeight: "700", marginLeft: 8 },
 });

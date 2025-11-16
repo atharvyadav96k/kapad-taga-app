@@ -1,4 +1,5 @@
 import HeaderComponent from '@/components/HeaderComponent';
+import { saveData } from '@/utils/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -56,6 +57,7 @@ export default function Login() {
 
       // 🔹 Save token locally
       await saveToken(res.data.token);
+      await saveData("userInfo", res.data.user);
       console.log('Token saved:', res.data.token);
       router.replace("/dashboard/page");
 

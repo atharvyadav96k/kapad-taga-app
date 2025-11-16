@@ -3,15 +3,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+
+import { apiFetch, saveToken } from "@/utils/apiClient";
+import { saveData } from '@/utils/storage';
 
 function Heading() {
   return (
@@ -22,16 +25,17 @@ function Heading() {
   );
 }
 
-export default function Login() {
+export default function SignUp() {
   const router = useRouter();
-  const [role, setRole] = useState('user');
+  const [role, setRole] = useState('sub-admin'); // default role
   const [showDropdown, setShowDropdown] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
-    number: '',
+    phone: '',
     email: '',
     password: '',
+    organizationName: '',
   });
 
   const handleSelect = (value) => {
@@ -43,26 +47,59 @@ export default function Login() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleLogin = () => {
-    console.log({ ...form, role });
-    router.replace("/dashboard/page");
+  const handleSignup = async () => {
+    try {
+      const payload = {
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        password: form.password,
+        role,
+        organizationName: form.organizationName,
+      };
+
+      console.log("Signup Payload:", payload);
+
+      const res = await apiFetch("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        alert(res.data?.message || "Signup failed");
+        return;
+      }
+
+      // Save token
+      if (res.data?.token) {
+        await saveToken(res.data.token);
+      }
+
+      saveData("userInfo", res.data?.user);
+      // Redirect to dashboard
+      router.replace("/dashboard/page");
+
+    } catch (err) {
+      console.log("Signup error:", err);
+    }
   };
 
   return (
-    <LinearGradient colors={['#ffffffff', '#ffffffff']} style={{ flex: 1 }}>
+    <LinearGradient colors={['#ffffff', '#ffffff']} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         <HeaderComponent HeaderTextComponent={<Heading />} />
 
         <View style={styles.formContainer}>
           <View style={styles.card}>
-            {/* Role Dropdown */}
-            <Text style={styles.label}>Login As</Text>
+
+            {/* Role Selection */}
+            <Text style={styles.label}>Signup As</Text>
             <TouchableOpacity
               style={styles.selectBox}
               onPress={() => setShowDropdown(true)}
             >
               <Text style={styles.selectText}>
-                {role === 'user' ? 'User' : 'Admin'}
+                {role === 'admin' ? 'Admin' : 'Sub-Admin'}
               </Text>
             </TouchableOpacity>
 
@@ -73,28 +110,19 @@ export default function Login() {
               animationType="fade"
               onRequestClose={() => setShowDropdown(false)}
             >
-              <Pressable
-                style={styles.overlay}
-                onPress={() => setShowDropdown(false)}
-              >
+              <Pressable style={styles.overlay} onPress={() => setShowDropdown(false)}>
                 <View style={styles.dropdown}>
-                  <TouchableOpacity
-                    style={styles.option}
-                    onPress={() => handleSelect('user')}
-                  >
-                    <Text style={styles.optionText}>User</Text>
+                  <TouchableOpacity style={styles.option} onPress={() => handleSelect('sub-admin')}>
+                    <Text style={styles.optionText}>Sub-Admin</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.option}
-                    onPress={() => handleSelect('admin')}
-                  >
+                  <TouchableOpacity style={styles.option} onPress={() => handleSelect('admin')}>
                     <Text style={styles.optionText}>Admin</Text>
                   </TouchableOpacity>
                 </View>
               </Pressable>
             </Modal>
 
-            {/* Common Fields */}
+            {/* Name */}
             <Text style={styles.label}>Name</Text>
             <TextInput
               style={styles.input}
@@ -104,31 +132,28 @@ export default function Login() {
               onChangeText={(v) => handleChange('name', v)}
             />
 
-            {/* Admin-only Fields */}
-            {role === 'admin' && (
-              <>
-                <Text style={styles.label}>Number</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Enter your number"
-                  placeholderTextColor="#999"
-                  keyboardType="phone-pad"
-                  value={form.number}
-                  onChangeText={(v) => handleChange('number', v)}
-                />
+            {/* Phone */}
+            <Text style={styles.label}>Phone Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter phone number"
+              placeholderTextColor="#999"
+              keyboardType="phone-pad"
+              value={form.phone}
+              onChangeText={(v) => handleChange('phone', v)}
+            />
 
-                <Text style={styles.label}>Role</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Enter admin role"
-                  placeholderTextColor="#999"
-                  value={form.role}
-                  onChangeText={(v) => handleChange('role', v)}
-                />
-              </>
-            )}
+            {/* Organization Name */}
+            <Text style={styles.label}>Organization Name</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter organization name"
+              placeholderTextColor="#999"
+              value={form.organizationName}
+              onChangeText={(v) => handleChange('organizationName', v)}
+            />
 
-            {/* Common Fields */}
+            {/* Email */}
             <Text style={styles.label}>Email</Text>
             <TextInput
               style={styles.input}
@@ -139,6 +164,7 @@ export default function Login() {
               onChangeText={(v) => handleChange('email', v)}
             />
 
+            {/* Password */}
             <Text style={styles.label}>Password</Text>
             <TextInput
               style={styles.input}
@@ -149,20 +175,17 @@ export default function Login() {
               onChangeText={(v) => handleChange('password', v)}
             />
 
-            {/* Login Button */}
-            <TouchableOpacity style={styles.button} onPress={handleLogin}>
-              <Text style={styles.buttonText}>
-                {role === 'admin' ? 'Admin Login' : 'User Login'}
+            {/* Signup Button */}
+            <TouchableOpacity style={styles.button} onPress={handleSignup}>
+              <Text style={styles.buttonText}>Sign Up</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => router.replace("/auth/login")}>
+              <Text style={styles.footerText}>
+                Already have an account? <Text style={styles.linkText}>Login</Text>
               </Text>
             </TouchableOpacity>
 
-            {/* Bottom Text */}
-            <TouchableOpacity onPress={() => { router.replace("/auth/login") }}>
-              <Text style={styles.footerText}>
-                Already have an account?{' '}
-                <Text style={styles.linkText}>Login</Text>
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
